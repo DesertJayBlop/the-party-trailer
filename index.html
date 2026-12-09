@@ -37,7 +37,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="style.css?v=dates-1" />
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-LYR1Z3EPTE"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
@@ -60,7 +60,7 @@
       <a href="#availability">Request a date</a>
       <a href="#whats-inside">What's Inside</a>
       <a href="#addons">Add-ons</a>
-      <a href="#book" class="btn btn-sm btn-primary cart-link">Enquiry <span class="cart-count">0</span></a>
+      <a href="#availability" class="btn btn-sm btn-primary cart-link">Enquiry <span class="cart-count">0</span></a>
     </nav>
   </div>
 </header>
@@ -73,7 +73,7 @@
     <h1>Your party gear, <span class="accent">delivered.</span></h1>
     <p class="lede">One trailer, based in Alexandra and delivered to events in Central Otago. Choose your date and gear, set up your way, then pack it back into the trailer for collection.</p>
     <div class="hero-cta">
-      <a href="#book" class="btn btn-primary btn-lg">Start an enquiry</a>
+      <a href="#availability" class="btn btn-primary btn-lg">Start an enquiry</a>
       <a href="#whats-inside" class="btn btn-ghost btn-lg">What’s in the trailer →</a>
     </div>
     <div class="hero-stats">
@@ -91,28 +91,8 @@
       <span class="eyebrow">Service area</span>
       <h2>Based in Alexandra. Central Otago only.</h2>
       <p>We have one trailer based in Alexandra. Tell us where your event is in Central Otago and we’ll confirm delivery, collection and any travel charges with your enquiry.</p>
-      <a href="#book" class="btn btn-primary">Enquire about your event</a>
+      <a href="#availability" class="btn btn-primary">Enquire about your event</a>
     </div>
-  </div>
-</section>
-
-<section id="availability" class="section section-soft">
-  <div class="wrap">
-    <div class="section-head">
-      <span class="eyebrow">Enquiry dates</span>
-      <h2>Choose a date to enquire about.</h2>
-      <p>Choose a preferred drop-off date for the Alexandra trailer, then choose how many nights you need.</p>
-    </div>
-    <div class="availability-legend" aria-label="Enquiry calendar legend">
-      <span id="availabilityOpenLegend"><i class="legend-dot available"></i>Request a date</span>
-    </div>
-    <div class="calendar-controls" aria-label="Calendar navigation">
-      <button id="availabilityPrev" class="cal-nav" type="button" aria-label="Show previous three months">← Previous</button>
-      <p id="availabilityRange" class="calendar-range" aria-live="polite"></p>
-      <button id="availabilityNext" class="cal-nav" type="button" aria-label="Show next three months">Next →</button>
-    </div>
-    <div id="availabilityCalendar" class="availability-calendar" aria-live="polite"></div>
-    <p class="fine">Dates are not confirmed bookings. Delivery, collection and availability are confirmed before booking.</p>
   </div>
 </section>
 
@@ -141,12 +121,46 @@
   </div>
 </section>
 
+<section id="availability" class="section section-soft">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Step 1 of 3</span>
+      <h2>Choose your hire dates.</h2>
+      <p>Pick a drop-off date and a collection date, 1 to 14 nights apart.</p>
+    </div>
+    <div class="date-fields">
+      <label for="hireStart">Start (drop-off)
+        <input id="hireStart" type="date" name="date" form="bookForm" aria-describedby="dateSelection" required />
+      </label>
+      <label for="hireEnd">End (collection)
+        <input id="hireEnd" type="date" name="endDate" form="bookForm" aria-describedby="dateSelection" required />
+      </label>
+    </div>
+    <div class="date-selection">
+      <p id="dateSelection" role="status">Choose your start date.</p>
+      <button id="clearDates" class="text-button" type="button" hidden>Clear dates</button>
+    </div>
+    <div class="availability-legend" aria-label="Enquiry calendar legend">
+      <span><i class="legend-dot available"></i>Requestable</span>
+      <span><i class="legend-dot selected"></i>Selected dates</span>
+    </div>
+    <div class="calendar-controls" aria-label="Calendar navigation">
+      <button id="availabilityPrev" class="cal-nav" type="button" aria-label="Show previous month">← Previous</button>
+      <p id="availabilityRange" class="calendar-range" aria-live="polite"></p>
+      <button id="availabilityNext" class="cal-nav" type="button" aria-label="Show next month">Next →</button>
+    </div>
+    <div id="availabilityCalendar" class="availability-calendar"></div>
+    <p class="fine">Dates are not confirmed bookings. Delivery, collection and availability are confirmed before booking.</p>
+    <div class="step-actions"><a href="#addons" class="btn btn-primary">Next: optional add-ons ↓</a></div>
+  </div>
+</section>
+
 <section id="addons" class="section">
   <div class="wrap">
     <div class="section-head">
-      <span class="eyebrow">Optional gear</span>
+      <span class="eyebrow">Step 2 of 3 · Optional gear</span>
       <h2>Add only what you need.</h2>
-      <p>Each extra travels in the trailer with your hire. Add it to your enquiry and we’ll include it when we confirm your date.</p>
+      <p>Add any extras you’d like quoted, or <a class="skip-addons" href="#book">skip to your enquiry</a>.</p>
     </div>
 
     <div class="grid-addons">
@@ -250,32 +264,16 @@
       </article>
 
     </div>
-  </div>
-</section>
-
-<section id="social" class="section section-tint">
-  <div class="wrap">
-    <div class="section-head">
-      <span class="eyebrow">Set it up your way</span>
-      <h2>Your space. Your people. Your trailer.</h2>
-      <p>Whether it’s a backyard, bach, beach or vineyard, the trailer gives you the gear without a full event package.</p>
-    </div>
-    <div class="gallery">
-      <div class="g g1"></div>
-      <div class="g g2"></div>
-      <div class="g g3"></div>
-      <div class="g g4"></div>
-      <div class="g g5"></div>
-    </div>
+    <div class="step-actions"><a href="#book" class="btn btn-primary">Next: your enquiry ↓</a></div>
   </div>
 </section>
 
 <section id="book" class="section section-dark">
   <div class="wrap book-wrap">
     <div class="book-copy">
-      <span class="eyebrow light">Enquire now</span>
+      <span class="eyebrow light">Step 3 of 3</span>
       <h2>Send your trailer enquiry.</h2>
-      <p>Choose a preferred drop-off date and number of nights. We’ll confirm availability, timing and a quote before you book.</p>
+      <p>Leave your contact details. We’ll confirm availability, timing and a quote before you book.</p>
       <ul class="book-points">
         <li>Pick the optional gear you want from the list above.</li>
         <li>We arrange a drop-off time with you.</li>
@@ -299,15 +297,9 @@
         <input type="text" name="eventLocality" required placeholder="e.g. Alexandra or Clyde" aria-describedby="serviceAreaHint" />
         <small id="serviceAreaHint">Central Otago events only.</small>
       </label>
-      <label>Drop-off date
-        <input type="date" name="date" required />
-      </label>
-      <label>Number of nights
-        <input type="number" name="nights" min="1" max="14" value="1" required />
-      </label>
       <div class="full reservation-summary" id="reservationSummary" aria-live="polite">
-        <strong>Reservation timing</strong>
-        <span id="reservationTiming">Choose a preferred drop-off date to see your requested hire dates.</span>
+        <strong>Requested dates</strong><a class="text-button" href="#availability">Edit dates</a>
+        <span id="reservationTiming">Choose start and end dates in Step 1.</span>
       </div>
       <div class="full enquiry-cart" aria-live="polite">
         <div class="enquiry-cart-head"><strong>Your add-ons</strong><button id="clearCart" type="button" class="text-button">Clear</button></div>
@@ -329,6 +321,23 @@
   </div>
 </section>
 
+<section id="social" class="section section-tint">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Set it up your way</span>
+      <h2>Your space. Your people. Your trailer.</h2>
+      <p>Whether it’s a backyard, bach, beach or vineyard, the trailer gives you the gear without a full event package.</p>
+    </div>
+    <div class="gallery">
+      <div class="g g1"></div>
+      <div class="g g2"></div>
+      <div class="g g3"></div>
+      <div class="g g4"></div>
+      <div class="g g5"></div>
+    </div>
+  </div>
+</section>
+
 <section id="faq" class="section section-tint">
   <div class="wrap">
     <div class="section-head">
@@ -343,7 +352,7 @@
         <p>We have one trailer based in Alexandra and deliver within Central Otago only. Include your event address in your enquiry so we can confirm delivery, collection and any travel charges.</p>
       </details>
       <details><summary>What is the minimum hire period?</summary>
-        <p>Enter the number of nights you want. We’ll confirm the drop-off and collection times with your quote.</p>
+        <p>Choose a start and end date at least one night apart. We’ll confirm the drop-off and collection times with your quote.</p>
       </details>
       <details><summary>How far in advance should I book?</summary>
         <p>We have one trailer, so enquire early if you have a specific date in mind. Your date is only held once we confirm it.</p>
@@ -403,6 +412,6 @@
 }
 </script>
 
-<script src="app.js"></script>
+<script src="app.js?v=dates-1"></script>
 </body>
 </html>

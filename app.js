@@ -1,7 +1,8 @@
 const CART_KEY = 'partyTrailerEnquiryCart';
 const INTEREST_KEY = 'partyTrailerInterestLog';
 const GOOGLE_FORM_ENDPOINT = 'https://docs.google.com/forms/d/e/1FAIpQLSfhN4PeCR4r94XZnBOigMHZxcUjeXBGc3cXwDbDfSrFpn8CEg/formResponse';
-const MONTHS_PER_VIEW = 3;
+const mobileCalendar = window.matchMedia('(max-width: 560px)');
+const MAX_NIGHTS = 14;
 let availabilityMonthOffset = 0;
 const TRAILER_BASE = 'Alexandra';
 
@@ -89,9 +90,8 @@ function submitBooking(event) {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(event.currentTarget).entries());
   const date = new Date(`${data.date}T12:00:00`);
-  const nights = Number(data.nights);
-  const pickup = new Date(date);
-  pickup.setDate(date.getDate() + nights);
+  const pickup = new Date(`${data.endDate}T12:00:00`);
+  const nights = hireNights(data.date, data.endDate);
   const details = [
     `Event locality: ${data.eventLocality.trim()}`,
     `Requested hire: ${nights} night${nights === 1 ? '' : 's'}, ${formatDate(date)} to ${formatDate(pickup)}. Timing to be confirmed.`,
@@ -133,72 +133,140 @@ function formatDate(date) {
   return date.toLocaleDateString('en-NZ', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-function updateReservationSummary() {
-  const dateInput = document.querySelector('input[name="date"]');
-  const nightsInput = document.querySelector('input[name="nights"]');
-  const timing = document.getElementById('reservationTiming');
-  if (!dateInput?.value || !timing) {
-    if (timing) timing.textContent = 'Choose a preferred drop-off date to see your requested hire dates.';
-    return;
+const hireStart = document.getElementById('hireStart');
+const hireEnd = document.getElementById('hireEnd');
+const clearDates = document.getElementById('clearDates');
+const calendar = document.getElementById('availabilityCalendar');
+
+function hireNights(start, end) {
+  return (Date.parse(end) - Date.parse(start)) / 86400000;
+}
+
+function addDays(key, days) {
+  const date = new Date(`${key}T12:00:00`);
+  date.setDate(date.getDate() + days);
+  return dateKey(date);
+}
+
+function monthsPerView() {
+  return mobileCalendar.matches ? 1 : 3;
+}
+
+function syncDates(message = '') {
+  const start = hireStart.value;
+  const end = hireEnd.value;
+  const nights = hireNights(start, end);
+  const minDate = dateKey(new Date());
+  hireStart.min = minDate;
+  hireEnd.min = start && start >= minDate ? addDays(start, 1) : minDate;
+  hireEnd.max = start && start >= minDate ? addDays(start, MAX_NIGHTS) : '';
+  clearDates.hidden = !(start || end);
+  const valid = start >= minDate && nights >= 1 && nights <= MAX_NIGHTS;
+  const summary = valid
+    ? `${formatDate(new Date(`${start}T12:00:00`))} to ${formatDate(new Date(`${end}T12:00:00`))} · ${nights} night${nights === 1 ? '' : 's'}`
+    : '';
+  document.getElementById('dateSelection').textContent = message || summary
+    || (start ? 'Now choose your end date.' : 'Choose your start date.');
+  document.getElementById('reservationTiming').textContent = summary || 'Choose start and end dates in Step 1.';
+}
+
+function paintDateRange() {
+  const start = hireStart.value;
+  const end = hireEnd.value;
+  const nights = hireNights(start, end);
+  const hasRange = start >= dateKey(new Date()) && nights >= 1 && nights <= MAX_NIGHTS;
+  for (const day of calendar.querySelectorAll('button.day:not([disabled])')) {
+    const key = day.dataset.date;
+    const selection = key === start ? 'start' : hasRange && key === end ? 'end'
+      : hasRange && key > start && key < end ? 'between' : '';
+    for (const state of ['start', 'end', 'between']) day.classList.toggle('range-' + state, selection === state);
+    const label = { start: 'Start, drop-off', end: 'End, collection', between: 'In selected range' }[selection] || 'Requestable';
+    day.setAttribute('aria-label', day.dataset.label + ': ' + label);
+    day.setAttribute('aria-pressed', String(Boolean(selection)));
   }
-  const dropOff = new Date(`${dateInput.value}T12:00:00`);
-  const nights = Math.max(1, Number(nightsInput.value) || 1);
-  const pickup = new Date(dropOff);
-  pickup.setDate(pickup.getDate() + nights);
-  timing.textContent = `${nights} night${nights === 1 ? '' : 's'}: requested drop-off ${formatDate(dropOff)} · requested pickup ${formatDate(pickup)}. Times to be confirmed.`;
 }
 
 function renderAvailability() {
-  const calendar = document.getElementById('availabilityCalendar');
-  if (!calendar) return;
   const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const dateInput = document.querySelector('input[name="date"]');
-  dateInput.min = dateKey(today);
-  const months = Array.from({ length: MONTHS_PER_VIEW }, (_, index) => new Date(today.getFullYear(), today.getMonth() + availabilityMonthOffset + index, 1));
+  const todayKey = dateKey(today);
+  const count = monthsPerView();
+  const months = Array.from({ length: count }, (_, index) => new Date(today.getFullYear(), today.getMonth() + availabilityMonthOffset + index, 1));
   const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const range = document.getElementById('availabilityRange');
+  const captions = months.map(month => month.toLocaleDateString('en-NZ', { month: 'short', year: 'numeric' }));
+  document.getElementById('availabilityRange').textContent = count === 1 ? captions[0] : `${captions[0]} – ${captions.at(-1)}`;
   const prev = document.getElementById('availabilityPrev');
-  if (range) range.textContent = `${months[0].toLocaleDateString('en-NZ', { month: 'short', year: 'numeric' })} – ${months.at(-1).toLocaleDateString('en-NZ', { month: 'short', year: 'numeric' })}`;
-  if (prev) prev.disabled = availabilityMonthOffset === 0;
+  prev.disabled = availabilityMonthOffset === 0;
+  prev.setAttribute('aria-label', count === 1 ? 'Show previous month' : 'Show previous three months');
+  document.getElementById('availabilityNext').setAttribute('aria-label', count === 1 ? 'Show next month' : 'Show next three months');
   calendar.innerHTML = months.map(month => {
     const firstWeekday = (month.getDay() + 6) % 7;
     const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
     const pads = Array.from({ length: firstWeekday }, () => '<span class="day pad" aria-hidden="true"></span>').join('');
     const days = Array.from({ length: daysInMonth }, (_, index) => {
       const date = new Date(month.getFullYear(), month.getMonth(), index + 1);
-      const offset = Math.round((date - today) / 86400000);
-      const status = offset < 0 ? 'past' : 'request';
-      const label = status === 'past' ? 'Past' : 'Request date';
-      const disabled = status === 'past' ? ' disabled' : '';
-      return `<button class="day ${status}" type="button" data-date="${dateKey(date)}"${disabled} aria-label="${date.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' })}: ${label}"><span class="num">${date.getDate()}</span><span class="st">${label}</span></button>`;
+      const key = dateKey(date);
+      const past = key < todayKey;
+      const label = formatDate(date);
+      return `<button class="day ${past ? 'past' : 'request'}" type="button" data-date="${key}" data-label="${label}"${past ? ' disabled' : ''} aria-label="${label}${past ? ': Past' : ''}"><span class="num">${date.getDate()}</span></button>`;
     }).join('');
     return `<article class="month-calendar"><h3>${month.toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' })}</h3><div class="cal-head">${weekdayNames.map(day => `<span>${day}</span>`).join('')}</div><div class="cal-grid">${pads}${days}</div></article>`;
   }).join('');
+  paintDateRange();
 }
 
-document.getElementById('availabilityCalendar').addEventListener('click', event => {
+calendar.addEventListener('click', event => {
   const day = event.target.closest('button.day:not([disabled])');
   if (!day) return;
-  const dateInput = document.querySelector('input[name="date"]');
-  dateInput.value = day.dataset.date;
-  updateReservationSummary();
-  document.getElementById('book').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  dateInput.focus({ preventScroll: true });
+  const key = day.dataset.date;
+  const start = hireStart.value;
+  let message = '';
+  if (!start || hireEnd.value || key < start) {
+    hireStart.value = key;
+    hireEnd.value = '';
+  } else if (hireNights(start, key) > MAX_NIGHTS || key === start) {
+    message = 'Choose an end date 1 to 14 nights after your start.';
+  } else {
+    hireEnd.value = key;
+  }
+  syncDates(message);
+  paintDateRange();
 });
 
+clearDates.addEventListener('click', () => {
+  hireStart.value = '';
+  hireEnd.value = '';
+  syncDates();
+  paintDateRange();
+  hireStart.focus({ preventScroll: true });
+});
+
+for (const input of [hireStart, hireEnd]) {
+  input.addEventListener('change', () => {
+    const invalidRange = hireStart.value && hireEnd.value && (hireNights(hireStart.value, hireEnd.value) < 1 || hireNights(hireStart.value, hireEnd.value) > MAX_NIGHTS);
+    syncDates(invalidRange ? 'Choose an end date 1 to 14 nights after your start.' : '');
+    if (input.value && !input.validity.rangeUnderflow && !input.validity.rangeOverflow) {
+      const today = new Date();
+      const selected = new Date(`${input.value}T12:00:00`);
+      const offset = (selected.getFullYear() - today.getFullYear()) * 12 + selected.getMonth() - today.getMonth();
+      if (offset < availabilityMonthOffset || offset >= availabilityMonthOffset + monthsPerView()) {
+        availabilityMonthOffset = Math.max(0, offset);
+      }
+    }
+    renderAvailability();
+  });
+}
+mobileCalendar.addEventListener('change', renderAvailability);
+
 renderCart();
+syncDates();
 renderAvailability();
 document.getElementById('bookForm').addEventListener('submit', submitBooking);
-document.querySelector('input[name="date"]').addEventListener('change', updateReservationSummary);
-document.querySelector('input[name="nights"]').addEventListener('input', updateReservationSummary);
 document.getElementById('availabilityPrev').addEventListener('click', () => {
-  availabilityMonthOffset = Math.max(0, availabilityMonthOffset - MONTHS_PER_VIEW);
+  availabilityMonthOffset = Math.max(0, availabilityMonthOffset - monthsPerView());
   renderAvailability();
 });
 document.getElementById('availabilityNext').addEventListener('click', () => {
-  availabilityMonthOffset += MONTHS_PER_VIEW;
+  availabilityMonthOffset += monthsPerView();
   renderAvailability();
 });
-updateReservationSummary();
 document.getElementById('yr').textContent = new Date().getFullYear();
