@@ -10,5 +10,5 @@ Open `index.html` in a browser, or run `python3 -m http.server 8000`.
 ## Deploy
 Pushes to `main` are published automatically via GitHub Pages (Settings → Pages → Deploy from branch: main / root).
 
-## Demo and launch
-The demo lets visitors select a requested date and preview an enquiry without sending it. Before changing `LIVE_ENQUIRIES` in `app.js`, add Alexandra to the connected Google Form depot choices, verify the availability feed returns Alexandra’s bookings, and confirm pricing and delivery terms.
+## Live enquiries
+The site posts directly to the existing Google Form, which must accept Alexandra as the Depot choice. The Google Forms results page confirms the response. The calendar selects a preferred date only; it does not report live stock or reserve the trailer. Pricing and travel are quoted before booking.
