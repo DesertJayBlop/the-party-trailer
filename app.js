@@ -5,14 +5,59 @@ const mobileCalendar = window.matchMedia('(max-width: 560px)');
 const MAX_NIGHTS = 14;
 let availabilityMonthOffset = 0;
 const TRAILER_BASE = 'Alexandra';
+const NIGHTLY_RATE = 200;
+const DELIVERY_MIN = 45;
+const DELIVERY_PER_KM = 5;
+const ADDON_PRICES = new Map([...document.querySelectorAll('.add-on-btn')].map(el => [el.dataset.addon, Number(el.dataset.price)]));
+const deliveryTown = document.getElementById('deliveryTown');
+const deliveryOther = document.getElementById('deliveryOther');
+let cartCache;
+const dollars = n => 'NZ$' + n.toLocaleString('en-NZ');
+
+function getQuote(start, end) {
+  const nights = hireNights(start, end);
+  const hire = start >= dateKey(new Date()) && Number.isInteger(nights) && nights >= 1 && nights <= MAX_NIGHTS ? nights * NIGHTLY_RATE : null;
+  const addons = readCart().reduce((sum, item) => sum + ADDON_PRICES.get(item.name), 0);
+  const km = deliveryTown.selectedOptions[0]?.dataset.km;
+  const delivery = km === undefined ? null : Math.max(DELIVERY_MIN, 5 * Math.ceil(Number(km) * DELIVERY_PER_KM / 5));
+  return { nights, hire, addons, delivery, km, subtotal: hire === null ? null : hire + addons };
+}
+
+function renderQuote() {
+  const q = getQuote(hireStart.value, hireEnd.value);
+  document.getElementById('hirePriceLabel').textContent = q.hire === null ? 'Trailer · NZ$200/night'
+    : 'Trailer · ' + q.nights + (q.nights === 1 ? ' night' : ' nights') + ' × NZ$200';
+  document.getElementById('hirePrice').textContent = q.hire === null ? 'Choose dates' : dollars(q.hire);
+  document.getElementById('addonPrice').textContent = dollars(q.addons);
+  document.getElementById('deliveryPrice').textContent = q.delivery === null ? (deliveryTown.value ? 'Quote required' : 'Choose a town') : dollars(q.delivery);
+  document.getElementById('totalLabel').textContent = q.delivery === null && q.subtotal !== null ? 'Subtotal before delivery' : 'Estimated total';
+  document.getElementById('cartTotal').textContent = q.subtotal === null ? '—' : dollars(q.subtotal + (q.delivery ?? 0));
+}
+
+function updateDelivery() {
+  const other = deliveryTown.value === 'other';
+  document.getElementById('otherLocality').hidden = !other;
+  deliveryOther.disabled = !other;
+  deliveryOther.required = other;
+  deliveryOther.setCustomValidity('');
+  renderQuote();
+}
+deliveryTown.addEventListener('change', updateDelivery);
+deliveryOther.addEventListener('input', () => deliveryOther.setCustomValidity(''));
 
 function readCart() {
-  try { return JSON.parse(localStorage.getItem(CART_KEY)) || []; }
-  catch { return []; }
+  if (cartCache) return cartCache.slice();
+  try {
+    const raw = JSON.parse(localStorage.getItem(CART_KEY));
+    const names = new Set((Array.isArray(raw) ? raw : []).map(item => item?.name).filter(name => ADDON_PRICES.has(name)));
+    cartCache = [...names].map(name => ({name}));
+  } catch { cartCache = []; }
+  return cartCache.slice();
 }
 
 function saveCart(cart) {
-  localStorage.setItem(CART_KEY, JSON.stringify(cart));
+  cartCache = cart.slice();
+  try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { /* Keep in-page cart working. */ }
 }
 
 function recordInterest(action, addon) {
@@ -42,7 +87,7 @@ function renderCart() {
   counts.forEach(count => { count.textContent = cart.length; });
   selectedAddons.value = cart.map(item => item.name).join(', ');
   items.innerHTML = cart.length
-    ? cart.map(item => `<li><span>${item.name}</span><button type="button" class="remove-addon" data-addon="${item.name}">Remove</button></li>`).join('')
+    ? cart.map(item => `<li><span>${item.name.replaceAll("&", "&amp;")} · ${dollars(ADDON_PRICES.get(item.name))}</span><button type="button" class="remove-addon" data-addon="${item.name}">Remove</button></li>`).join('')
     : '<li>No add-ons selected yet.</li>';
 
   document.querySelectorAll('.add-on-btn').forEach(button => {
@@ -51,6 +96,7 @@ function renderCart() {
     button.classList.toggle('is-added', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
+  renderQuote();
 }
 
 document.querySelectorAll('.add-on-btn').forEach(button => {
@@ -91,9 +137,19 @@ function submitBooking(event) {
   const data = Object.fromEntries(new FormData(event.currentTarget).entries());
   const date = new Date(`${data.date}T12:00:00`);
   const pickup = new Date(`${data.endDate}T12:00:00`);
-  const nights = hireNights(data.date, data.endDate);
+  const { nights, hire, addons, delivery, subtotal, km } = getQuote(data.date, data.endDate);
+  if (hire === null || !deliveryTown.value) return;
+  const locality = deliveryTown.value === 'other' ? deliveryOther.value.trim() : deliveryTown.value;
+  if (!locality) {
+    deliveryOther.setCustomValidity('Enter your event town or locality.');
+    deliveryOther.reportValidity();
+    return;
+  }
+  const estimate = delivery === null ? 'Subtotal ' + dollars(subtotal) + ' before delivery; address quote required'
+    : 'Estimated total ' + dollars(subtotal + delivery) + '; delivery and collection ' + dollars(delivery) + ' (approx. ' + km + ' km one way)';
   const details = [
-    `Event locality: ${data.eventLocality.trim()}`,
+    'Event locality: ' + locality,
+    'Website estimate: trailer ' + dollars(hire) + '; add-ons ' + dollars(addons) + '; ' + estimate + '. Confirm final price and availability before booking.',
     `Requested hire: ${nights} night${nights === 1 ? '' : 's'}, ${formatDate(date)} to ${formatDate(pickup)}. Timing to be confirmed.`,
     data.notes ? `Event details: ${data.notes.trim()}` : ''
   ].filter(Boolean).join('\n\n');
@@ -168,6 +224,7 @@ function syncDates(message = '') {
   document.getElementById('dateSelection').textContent = message || summary
     || (start ? 'Now choose your end date.' : 'Choose your start date.');
   document.getElementById('reservationTiming').textContent = summary || 'Choose start and end dates in Step 1.';
+  renderQuote();
 }
 
 function paintDateRange() {
@@ -258,6 +315,7 @@ for (const input of [hireStart, hireEnd]) {
 mobileCalendar.addEventListener('change', renderAvailability);
 
 renderCart();
+updateDelivery();
 syncDates();
 renderAvailability();
 document.getElementById('bookForm').addEventListener('submit', submitBooking);
