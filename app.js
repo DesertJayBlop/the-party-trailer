@@ -170,12 +170,25 @@ function syncDates(message = '') {
   document.getElementById('reservationTiming').textContent = summary || 'Choose start and end dates in Step 1.';
 }
 
+function paintDateRange() {
+  const start = hireStart.value;
+  const end = hireEnd.value;
+  const nights = hireNights(start, end);
+  const hasRange = start >= dateKey(new Date()) && nights >= 1 && nights <= MAX_NIGHTS;
+  for (const day of calendar.querySelectorAll('button.day:not([disabled])')) {
+    const key = day.dataset.date;
+    const selection = key === start ? 'start' : hasRange && key === end ? 'end'
+      : hasRange && key > start && key < end ? 'between' : '';
+    for (const state of ['start', 'end', 'between']) day.classList.toggle('range-' + state, selection === state);
+    const label = { start: 'Start, drop-off', end: 'End, collection', between: 'In selected range' }[selection] || 'Requestable';
+    day.setAttribute('aria-label', day.dataset.label + ': ' + label);
+    day.setAttribute('aria-pressed', String(Boolean(selection)));
+  }
+}
+
 function renderAvailability() {
   const today = new Date();
   const todayKey = dateKey(today);
-  const start = hireStart.value;
-  const end = hireEnd.value;
-  const validEnd = start >= todayKey && hireNights(start, end) >= 1 && hireNights(start, end) <= MAX_NIGHTS;
   const count = monthsPerView();
   const months = Array.from({ length: count }, (_, index) => new Date(today.getFullYear(), today.getMonth() + availabilityMonthOffset + index, 1));
   const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -193,14 +206,12 @@ function renderAvailability() {
       const date = new Date(month.getFullYear(), month.getMonth(), index + 1);
       const key = dateKey(date);
       const past = key < todayKey;
-      const selection = past ? '' : key === start ? 'start' : validEnd && key === end ? 'end'
-        : validEnd && key > start && key < end ? 'between' : '';
-      const label = { start: 'Start, drop-off', end: 'End, collection', between: 'In selected range' }[selection]
-        || (past ? 'Past' : 'Requestable');
-      return `<button class="day ${past ? 'past' : 'request'} ${selection ? 'range-' + selection : ''}" type="button" data-date="${key}"${past ? ' disabled' : ` aria-pressed="${Boolean(selection)}"`} aria-label="${formatDate(date)}: ${label}"><span class="num">${date.getDate()}</span></button>`;
+      const label = formatDate(date);
+      return `<button class="day ${past ? 'past' : 'request'}" type="button" data-date="${key}" data-label="${label}"${past ? ' disabled' : ''} aria-label="${label}${past ? ': Past' : ''}"><span class="num">${date.getDate()}</span></button>`;
     }).join('');
     return `<article class="month-calendar"><h3>${month.toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' })}</h3><div class="cal-head">${weekdayNames.map(day => `<span>${day}</span>`).join('')}</div><div class="cal-grid">${pads}${days}</div></article>`;
   }).join('');
+  paintDateRange();
 }
 
 calendar.addEventListener('click', event => {
@@ -218,15 +229,14 @@ calendar.addEventListener('click', event => {
     hireEnd.value = key;
   }
   syncDates(message);
-  renderAvailability();
-  if (event.detail === 0) calendar.querySelector(`[data-date="${key}"]`)?.focus({ preventScroll: true });
+  paintDateRange();
 });
 
 clearDates.addEventListener('click', () => {
   hireStart.value = '';
   hireEnd.value = '';
   syncDates();
-  renderAvailability();
+  paintDateRange();
   hireStart.focus({ preventScroll: true });
 });
 
