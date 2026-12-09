@@ -7,7 +7,9 @@ const MONTHS_PER_VIEW = 3;
 let availabilityMonthOffset = 0;
 let bookedDates = new Set();
 let availabilityLoaded = false;
-let activeAvailabilityLocation = 'Christchurch';
+const TRAILER_BASE = 'Alexandra';
+// Enable only after the Google Form accepts Alexandra and the availability feed is verified.
+const LIVE_ENQUIRIES = false;
 
 function readCart() {
   try { return JSON.parse(localStorage.getItem(CART_KEY)) || []; }
@@ -101,6 +103,10 @@ async function submitBooking(event) {
   event.preventDefault();
   const form = event.target;
   const data = Object.fromEntries(new FormData(form).entries());
+  if (!LIVE_ENQUIRIES) {
+    document.getElementById('formMsg').textContent = 'Demo preview only. No enquiry was sent.';
+    return false;
+  }
   const cart = readCart();
   const selected = data.addons || 'No add-ons selected';
   const msg = document.getElementById('formMsg');
@@ -122,12 +128,12 @@ async function submitBooking(event) {
       'entry.949351770': data.name,
       'entry.752131767': data.email,
       'entry.1252709417': data.phone,
-      'entry.1380112863': data.location,
+      'entry.1380112863': TRAILER_BASE,
       'entry.1878896652_year': String(date.getFullYear()),
       'entry.1878896652_month': String(date.getMonth() + 1),
       'entry.1878896652_day': String(date.getDate()),
       'entry.424130541': selected,
-      'entry.31177874': `${reservation}${data.notes ? `\n\nEvent details: ${data.notes}` : ''}`
+      'entry.31177874': `${reservation}\n\nEvent locality: ${data.eventLocality}${data.notes ? `\n\nEvent details: ${data.notes}` : ''}`
     });
     await fetch(GOOGLE_FORM_ENDPOINT, {
       method: 'POST', mode: 'no-cors',
@@ -204,8 +210,8 @@ function renderAvailability() {
     const days = Array.from({ length: daysInMonth }, (_, index) => {
       const date = new Date(month.getFullYear(), month.getMonth(), index + 1);
       const offset = Math.round((date - today) / 86400000);
-      const status = offset < 0 ? 'past' : !availabilityLoaded ? 'checking' : bookedDates.has(dateKey(date)) ? 'booked' : 'available';
-      const label = status === 'booked' ? 'Booked' : status === 'past' ? 'Past' : status === 'checking' ? 'Checking availability' : 'Available';
+      const status = offset < 0 ? 'past' : !availabilityLoaded ? 'checking' : bookedDates.has(dateKey(date)) ? 'booked' : LIVE_ENQUIRIES ? 'available' : 'request';
+      const label = status === 'booked' ? 'Booked' : status === 'past' ? 'Past' : status === 'checking' ? 'Checking availability' : status === 'request' ? 'Request date' : 'Available';
       const disabled = status === 'booked' || status === 'past' || status === 'checking' ? ' disabled' : '';
       return `<button class="day ${status}" type="button" data-date="${dateKey(date)}"${disabled} aria-label="${date.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' })}: ${label}"><span class="num">${date.getDate()}</span><span class="st">${label}</span></button>`;
     }).join('');
@@ -224,7 +230,7 @@ document.getElementById('availabilityCalendar').addEventListener('click', event 
 });
 
 function loadAvailability() {
-  if (!AVAILABILITY_FEED) {
+  if (!LIVE_ENQUIRIES || !AVAILABILITY_FEED) {
     availabilityLoaded = true;
     renderAvailability();
     return;
@@ -232,7 +238,7 @@ function loadAvailability() {
   availabilityLoaded = false;
   renderAvailability();
   const script = document.createElement('script');
-  script.src = `${AVAILABILITY_FEED}${AVAILABILITY_FEED.includes('?') ? '&' : '?'}location=${encodeURIComponent(activeAvailabilityLocation)}&callback=partyTrailerAvailability&v=${Date.now()}`;
+  script.src = `${AVAILABILITY_FEED}${AVAILABILITY_FEED.includes('?') ? '&' : '?'}location=${encodeURIComponent(TRAILER_BASE)}&callback=partyTrailerAvailability&v=${Date.now()}`;
   script.async = true;
   script.onerror = () => {
     availabilityLoaded = true;
@@ -242,7 +248,7 @@ function loadAvailability() {
 }
 
 window.partyTrailerAvailability = payload => {
-  if (payload?.location && payload.location !== activeAvailabilityLocation) return;
+  if (payload?.location && payload.location !== TRAILER_BASE) return;
   bookedDates = new Set(Array.isArray(payload?.booked) ? payload.booked : []);
   availabilityLoaded = true;
   renderAvailability();
@@ -259,7 +265,11 @@ function closeEnquirySuccess() {
 }
 
 renderCart();
-renderAvailability();
+if (LIVE_ENQUIRIES) {
+  document.getElementById('enquiryPreviewNote').hidden = true;
+  document.querySelector('#bookForm button[type=submit]').textContent = 'Send enquiry';
+  document.getElementById('availabilityOpenLegend').lastChild.textContent = 'Available';
+}
 loadAvailability();
 document.querySelector('input[name="date"]').addEventListener('change', updateReservationSummary);
 document.querySelector('input[name="nights"]').addEventListener('input', updateReservationSummary);
@@ -270,18 +280,6 @@ document.getElementById('availabilityPrev').addEventListener('click', () => {
 document.getElementById('availabilityNext').addEventListener('click', () => {
   availabilityMonthOffset += MONTHS_PER_VIEW;
   renderAvailability();
-});
-document.getElementById('availabilityLocation').addEventListener('change', event => {
-  activeAvailabilityLocation = event.target.value;
-  availabilityMonthOffset = 0;
-  loadAvailability();
-});
-document.querySelector('select[name="location"]').addEventListener('change', event => {
-  if (!event.target.value || event.target.value === activeAvailabilityLocation) return;
-  activeAvailabilityLocation = event.target.value;
-  document.getElementById('availabilityLocation').value = activeAvailabilityLocation;
-  availabilityMonthOffset = 0;
-  loadAvailability();
 });
 document.getElementById('closeEnquiryDialog').addEventListener('click', closeEnquirySuccess);
 document.getElementById('acknowledgeEnquiry').addEventListener('click', closeEnquirySuccess);
