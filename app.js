@@ -16,7 +16,7 @@ const dollars = n => 'NZ$' + n.toLocaleString('en-NZ');
 
 function getQuote(start, end) {
   const nights = hireNights(start, end);
-  const hire = start >= dateKey(new Date()) && Number.isInteger(nights) && nights >= 1 && nights <= MAX_NIGHTS ? nights * NIGHTLY_RATE : null;
+  const hire = start >= dateKey(hireToday()) && Number.isInteger(nights) && nights >= 1 && nights <= MAX_NIGHTS ? nights * NIGHTLY_RATE : null;
   const addons = readCart().reduce((sum, item) => sum + ADDON_PRICES.get(item.name), 0);
   const km = deliveryTown.selectedOptions[0]?.dataset.km;
   const delivery = km === undefined ? null : Math.max(DELIVERY_MIN, 5 * Math.ceil(Number(km) * DELIVERY_PER_KM / 5));
@@ -42,7 +42,10 @@ function updateDelivery() {
   deliveryOther.setCustomValidity('');
   renderQuote();
 }
-deliveryTown.addEventListener('change', updateDelivery);
+deliveryTown.addEventListener('change', () => {
+  updateDelivery();
+  rememberHire();
+});
 deliveryOther.addEventListener('input', () => deliveryOther.setCustomValidity(''));
 
 function readCart() {
@@ -181,6 +184,15 @@ function submitBooking(event) {
   request.remove();
 }
 
+// Calendar days belong to the hire location, even for travellers overseas.
+const nzDay = new Intl.DateTimeFormat('en-NZ', {
+  timeZone: 'Pacific/Auckland', year: 'numeric', month: 'numeric', day: 'numeric'
+});
+function hireToday() {
+  const parts = Object.fromEntries(nzDay.formatToParts(new Date()).map(p => [p.type, p.value]));
+  return new Date(+parts.year, +parts.month - 1, +parts.day, 12);
+}
+
 function dateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -208,11 +220,46 @@ function monthsPerView() {
   return mobileCalendar.matches ? 1 : 3;
 }
 
+// Keep only calendar keys and a dropdown value in this tab. Never store free text.
+const hireKey = 'partyTrailerHireV1';
+function validDay(key) {
+  return typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key) &&
+    key >= dateKey(hireToday()) && addDays(key, 0) === key;
+}
+
+function rememberHire() {
+  const start = hireStart.value;
+  const end = hireEnd.value;
+  const town = deliveryTown.value;
+  const valid = validDay(start) && (!end || (validDay(end) && end > start && hireNights(start, end) <= MAX_NIGHTS));
+  try {
+    if (!valid && !town) sessionStorage.removeItem(hireKey);
+    else sessionStorage.setItem(hireKey, JSON.stringify(valid ? { start, end, town } : { town }));
+  } catch { /* Storage may be unavailable in private browsing. */ }
+}
+
+function restoreHire() {
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem(hireKey)); } catch { return; }
+  if (!saved) return;
+  const { start, end, town } = saved;
+  deliveryTown.value = [...deliveryTown.options].some(option => option.value === town) ? town : '';
+  hireStart.value = '';
+  hireEnd.value = '';
+  if (!validDay(start) || (end !== '' && (!validDay(end) || end <= start || hireNights(start, end) > MAX_NIGHTS))) return;
+  hireStart.value = start;
+  hireEnd.value = end;
+  const today = hireToday();
+  const selected = new Date(start + 'T12:00:00');
+  availabilityMonthOffset = (selected.getFullYear() - today.getFullYear()) * 12 + selected.getMonth() - today.getMonth();
+}
+
 function syncDates(message = '') {
   const start = hireStart.value;
   const end = hireEnd.value;
   const nights = hireNights(start, end);
-  const minDate = dateKey(new Date());
+  rememberHire();
+  const minDate = dateKey(hireToday());
   hireStart.min = minDate;
   hireEnd.min = start && start >= minDate ? addDays(start, 1) : minDate;
   hireEnd.max = start && start >= minDate ? addDays(start, MAX_NIGHTS) : '';
@@ -231,7 +278,7 @@ function paintDateRange() {
   const start = hireStart.value;
   const end = hireEnd.value;
   const nights = hireNights(start, end);
-  const hasRange = start >= dateKey(new Date()) && nights >= 1 && nights <= MAX_NIGHTS;
+  const hasRange = start >= dateKey(hireToday()) && nights >= 1 && nights <= MAX_NIGHTS;
   for (const day of calendar.querySelectorAll('button.day:not([disabled])')) {
     const key = day.dataset.date;
     const selection = key === start ? 'start' : hasRange && key === end ? 'end'
@@ -244,7 +291,7 @@ function paintDateRange() {
 }
 
 function renderAvailability() {
-  const today = new Date();
+  const today = hireToday();
   const todayKey = dateKey(today);
   const count = monthsPerView();
   const months = Array.from({ length: count }, (_, index) => new Date(today.getFullYear(), today.getMonth() + availabilityMonthOffset + index, 1));
@@ -302,7 +349,7 @@ for (const input of [hireStart, hireEnd]) {
     const invalidRange = hireStart.value && hireEnd.value && (hireNights(hireStart.value, hireEnd.value) < 1 || hireNights(hireStart.value, hireEnd.value) > MAX_NIGHTS);
     syncDates(invalidRange ? 'Choose an end date 1 to 14 nights after your start.' : '');
     if (input.value && !input.validity.rangeUnderflow && !input.validity.rangeOverflow) {
-      const today = new Date();
+      const today = hireToday();
       const selected = new Date(`${input.value}T12:00:00`);
       const offset = (selected.getFullYear() - today.getFullYear()) * 12 + selected.getMonth() - today.getMonth();
       if (offset < availabilityMonthOffset || offset >= availabilityMonthOffset + monthsPerView()) {
@@ -314,6 +361,18 @@ for (const input of [hireStart, hireEnd]) {
 }
 mobileCalendar.addEventListener('change', renderAvailability);
 
+document.getElementById('bookForm').addEventListener('reset', event => {
+  queueMicrotask(() => {
+    if (event.defaultPrevented) return;
+    availabilityMonthOffset = 0;
+    updateDelivery();
+    syncDates();
+    renderAvailability();
+    renderCart();
+  });
+});
+
+restoreHire();
 renderCart();
 updateDelivery();
 syncDates();
