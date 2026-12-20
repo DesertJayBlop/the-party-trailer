@@ -27,7 +27,7 @@ def links(selector):
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
-    for width in (390, 1440):
+    for width in (360, 1440):
         page = browser.new_page(viewport=dict(width=width, height=844), is_mobile=width<500, has_touch=width<500)
         page.set_default_timeout(4000)
         page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(base+'/') and r.request.method=='GET' else r.abort())
@@ -36,7 +36,7 @@ with sync_playwright() as p:
         assert page.locator('#whats-inside').count()
         unique = [set(),set(),set()]
         for path in paths:
-            page.evaluate("localStorage.clear()")
+            page.evaluate("localStorage.clear(); sessionStorage.clear()")
             assert page.goto(base+path.rstrip('/')).ok and page.url == base+path
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert page.locator('figure img').evaluate('e=>e.naturalWidth>0')
@@ -72,6 +72,45 @@ with sync_playwright() as p:
             assert addon.get_attribute('aria-pressed') == 'true'
             assert page.locator('.fire-kit-note').count()
             print(width, path, 'OK', flush=True)
+        # Use the actual homepage guide link and CTA in the same tab.
+        def round_trip():
+            page.locator('.guide-links a').first.click()
+            page.locator('.guide-top .btn').click()
+            page.wait_for_url(base+'/#availability')
+            page.wait_for_timeout(550)
+            assert page.evaluate('document.querySelector("#book").getBoundingClientRect().top > innerHeight')
+
+        town = page.locator('#deliveryTown')
+        total = page.locator('#cartTotal')
+        start = page.locator('#hireStart')
+        end = page.locator('#hireEnd')
+        town.select_option('Cromwell')
+        end.fill(days.nth(5).get_attribute('data-date'))
+        expected = (start.input_value(), end.input_value())
+        assert total.inner_text() == 'NZ$555'
+        round_trip()
+        assert (start.input_value(), end.input_value()) == expected
+        assert town.input_value() == 'Cromwell' and total.inner_text() == 'NZ$555'
+        assert addon.get_attribute('aria-pressed') == 'true'
+        for state, value in zip(('start','end'), expected):
+            assert page.locator('.range-'+state).get_attribute('data-date') == value
+        page.locator('#clearDates').click()
+        round_trip()
+        assert not start.input_value() and not end.input_value() and total.inner_text() == '—'
+        assert town.input_value() == 'Cromwell'
+        start.fill(expected[0])
+        end.fill(expected[1])
+        page.locator('#bookForm').evaluate('form=>form.reset()')
+        round_trip()
+        assert not start.input_value() and not end.input_value() and not town.input_value()
+        assert addon.get_attribute('aria-pressed') == 'true'
+        for a,b in [('2000-01-01','2000-01-02'), ('2099-02-30','2099-03-04'),
+                    ('2099-03-01','2099-03-16'), expected[::-1]]:
+            page.evaluate("([start,end])=>sessionStorage.setItem('partyTrailerHireV1', JSON.stringify({start,end,town:'invalid'}))", [a,b])
+            round_trip()
+            assert not start.input_value() and not end.input_value() and not town.input_value()
+            assert total.inner_text() == '—'
+        print(width, 'round trip NZ$555, clear, reset and invalid dates OK', flush=True)
         page.close()
     browser.close()
 server.shutdown()
